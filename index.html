@@ -150,22 +150,32 @@
       let lastTime = 0;
       let resumeTimer = null;
       let loopWidth = 0;
-      const speed = 22; // slow, steady pixels per second
+      let animationStarted = false;
+      const speed = 34;
 
-      function setupLoop() {
+      function measureLoop() {
+        const firstClone = carousel.children[carousel.dataset.originalCount];
+        if (firstClone) {
+          loopWidth = firstClone.offsetLeft - carousel.children[0].offsetLeft;
+        }
+      }
+
+      function buildLoop() {
         if (carousel.dataset.loopReady === 'true') return;
         const originals = Array.from(carousel.children);
         if (!originals.length) return;
+        carousel.dataset.originalCount = String(originals.length);
         originals.forEach(function (card) {
           const clone = card.cloneNode(true);
           clone.setAttribute('aria-hidden', 'true');
           clone.querySelectorAll('a,button').forEach(function (el) {
             el.setAttribute('tabindex', '-1');
           });
+          // Keep cloned Instagram cards as visual duplicates; do not reprocess their embeds.
           carousel.appendChild(clone);
         });
         carousel.dataset.loopReady = 'true';
-        loopWidth = carousel.scrollWidth / 2;
+        requestAnimationFrame(measureLoop);
       }
 
       function animate(time) {
@@ -185,13 +195,25 @@
       function pauseBriefly() {
         paused = true;
         if (resumeTimer) clearTimeout(resumeTimer);
-        resumeTimer = setTimeout(function () { paused = false; }, 1800);
+        resumeTimer = setTimeout(function () { paused = false; }, 1200);
       }
 
-      carousel.addEventListener('mouseenter', function () { paused = true; });
-      carousel.addEventListener('mouseleave', function () { paused = false; });
-      carousel.addEventListener('focusin', function () { paused = true; });
-      carousel.addEventListener('focusout', function () { paused = false; });
+      // Start independently of the window load event so slow Instagram embeds
+      // cannot prevent the carousel from starting.
+      function initialise() {
+        buildLoop();
+        if (window.instgrm && window.instgrm.Embeds) {
+          window.instgrm.Embeds.process();
+        }
+        requestAnimationFrame(function () {
+          measureLoop();
+          if (!animationStarted) {
+            animationStarted = true;
+            requestAnimationFrame(animate);
+          }
+        });
+      }
+
       carousel.addEventListener('touchstart', function () {
         paused = true;
         if (resumeTimer) clearTimeout(resumeTimer);
@@ -199,21 +221,18 @@
       carousel.addEventListener('touchend', pauseBriefly, { passive: true });
       carousel.addEventListener('wheel', pauseBriefly, { passive: true });
 
-      window.addEventListener('load', function () {
-        setupLoop();
-        if (window.instgrm && window.instgrm.Embeds) {
-          window.instgrm.Embeds.process();
-        }
-        requestAnimationFrame(function () {
-          setupLoop();
-          loopWidth = carousel.scrollWidth / 2;
-          requestAnimationFrame(animate);
-        });
-      });
-      window.addEventListener('resize', function () {
-        loopWidth = carousel.scrollWidth / 2;
-      });
+      if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', initialise, { once: true });
+      } else {
+        initialise();
+      }
+
+      window.addEventListener('load', measureLoop);
+      window.addEventListener('resize', measureLoop);
+      if ('ResizeObserver' in window) {
+        new ResizeObserver(measureLoop).observe(carousel);
+      }
     })();
-  </script>t>
+  </script>
 </body>
 </html>
