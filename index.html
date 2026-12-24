@@ -23,8 +23,8 @@
     .work-section{background:var(--cream);padding:92px 0 96px;overflow:hidden}
     .work-section .section-head{padding:0 7%;margin-bottom:34px}
     .work-carousel-wrap{position:relative;max-width:1440px;margin:auto;padding:0 7%}
-    .work-carousel{display:flex;gap:22px;overflow-x:auto;scroll-snap-type:x mandatory;scroll-behavior:smooth;padding:8px 2px 22px;scrollbar-width:thin;scrollbar-color:var(--gold) transparent}
-    .work-card{flex:0 0 340px;max-width:82vw;scroll-snap-align:start;background:var(--paper);border:1px solid var(--line);padding:10px;min-height:540px;display:flex;flex-direction:column;align-items:center;justify-content:flex-start}
+    .work-carousel{display:flex;gap:22px;overflow-x:auto;overflow-y:hidden;scroll-snap-type:x proximity;scroll-behavior:auto;padding:8px 2px 22px;scrollbar-width:thin;scrollbar-color:var(--gold) transparent;overscroll-behavior-x:contain}
+    .work-card{flex:0 0 340px;min-width:0;max-width:82vw;scroll-snap-align:start;background:var(--paper);border:1px solid var(--line);padding:10px;min-height:540px;display:flex;flex-direction:column;align-items:center;justify-content:flex-start}
     .work-card blockquote.instagram-media{margin:0!important;min-width:0!important;width:100%!important;max-width:100%!important;border:0!important;box-shadow:none!important}
     .work-card blockquote.instagram-media iframe{max-width:100%!important}
     .work-card .fallback-link{display:flex;align-items:center;justify-content:center;gap:9px;margin:12px 0 4px;padding:12px 15px;border:1px solid var(--line);font-size:10px;letter-spacing:1.2px;text-transform:uppercase;color:var(--rose);width:100%}
@@ -142,48 +142,59 @@
   </footer>
   <script async src="https://www.instagram.com/embed.js"></script>
   <script>
-    window.addEventListener('load',function(){
-      if(window.instgrm&&window.instgrm.Embeds){window.instgrm.Embeds.process();}
+    (function () {
       const carousel = document.getElementById('workCarousel');
-      if (!carousel || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+      if (!carousel) return;
 
       let paused = false;
       let lastTime = 0;
-      let frameId;
+      let resumeTimer = null;
+      const speed = 22; // pixels per second
 
-      function moveCarousel(time) {
+      function animate(time) {
         if (!lastTime) lastTime = time;
-        const elapsed = Math.min(time - lastTime, 50);
+        const delta = Math.min((time - lastTime) / 1000, 0.05);
         lastTime = time;
 
-        if (!paused) {
+        if (!paused && document.visibilityState === 'visible') {
           const maxScroll = carousel.scrollWidth - carousel.clientWidth;
-          if (maxScroll > 2) {
-            if (carousel.scrollLeft >= maxScroll - 2) {
-              carousel.scrollTo({ left: 0, behavior: 'smooth' });
+          if (maxScroll > 1) {
+            if (carousel.scrollLeft >= maxScroll - 1) {
+              carousel.scrollLeft = 0;
             } else {
-              carousel.scrollLeft += elapsed * 0.018;
+              carousel.scrollLeft += speed * delta;
             }
           }
         }
-        frameId = requestAnimationFrame(moveCarousel);
+        requestAnimationFrame(animate);
       }
 
-      carousel.addEventListener('mouseenter', () => { paused = true; });
-      carousel.addEventListener('mouseleave', () => { paused = false; });
-      carousel.addEventListener('focusin', () => { paused = true; });
-      carousel.addEventListener('focusout', () => { paused = false; });
-      carousel.addEventListener('touchstart', () => { paused = true; }, { passive: true });
-      carousel.addEventListener('touchend', () => {
-        window.setTimeout(() => { paused = false; }, 1800);
-      }, { passive: true });
-      carousel.addEventListener('wheel', () => {
+      function pauseBriefly() {
         paused = true;
-        window.setTimeout(() => { paused = false; }, 1800);
-      }, { passive: true });
+        if (resumeTimer) clearTimeout(resumeTimer);
+        resumeTimer = setTimeout(function () {
+          paused = false;
+        }, 1600);
+      }
 
-      frameId = requestAnimationFrame(moveCarousel);
-      window.addEventListener('pagehide', () => cancelAnimationFrame(frameId), { once: true });
+      carousel.addEventListener('mouseenter', function () { paused = true; });
+      carousel.addEventListener('mouseleave', function () { paused = false; });
+      carousel.addEventListener('focusin', function () { paused = true; });
+      carousel.addEventListener('focusout', function () { paused = false; });
+      carousel.addEventListener('touchstart', function () {
+        paused = true;
+        if (resumeTimer) clearTimeout(resumeTimer);
+      }, { passive: true });
+      carousel.addEventListener('touchend', pauseBriefly, { passive: true });
+      carousel.addEventListener('wheel', pauseBriefly, { passive: true });
+
+      requestAnimationFrame(animate);
+    })();
+
+    window.addEventListener('load', function () {
+      if (window.instgrm && window.instgrm.Embeds) {
+        window.instgrm.Embeds.process();
+      }
     });
   </script>
 </body>
