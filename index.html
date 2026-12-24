@@ -158,70 +158,78 @@
       const count = cards.length;
       if (!count) return;
 
-      let active = 0;
-      let timer = null;
+      // Fractional progress makes the coverflow glide continuously instead
+      // of jumping to the next card on a timer.
+      let progress = 0;
+      let lastFrame = 0;
       let touchStartX = 0;
-      const interval = 3200;
+      let lastActive = -1;
+      const speed = 0.19; // cards per second: one full card movement about every 5.3s
 
       function render() {
+        const centre = Math.floor(progress) % count;
+        if (centre !== lastActive) {
+          cards.forEach(function (card, index) {
+            const isCentre = index === centre;
+            card.setAttribute('aria-hidden', isCentre ? 'false' : 'true');
+            card.inert = !isCentre;
+          });
+          lastActive = centre;
+        }
+
         cards.forEach(function (card, index) {
-          let offset = (index - active + count) % count;
-          if (offset > count / 2) offset -= count;
+          let offset = index - progress;
+          while (offset > count / 2) offset -= count;
+          while (offset < -count / 2) offset += count;
 
-          card.classList.remove('is-active', 'is-prev', 'is-next', 'is-far-prev', 'is-far-next', 'is-hidden');
-          if (offset === 0) card.classList.add('is-active');
-          else if (offset === -1) card.classList.add('is-prev');
-          else if (offset === 1) card.classList.add('is-next');
-          else if (offset === -2) card.classList.add('is-far-prev');
-          else if (offset === 2) card.classList.add('is-far-next');
-          else card.classList.add('is-hidden');
+          const distance = Math.abs(offset);
+          const direction = Math.sign(offset);
+          const x = direction * (distance <= 1 ? 205 * distance : 205 + 155 * (distance - 1));
+          const scale = distance <= 1 ? 1 - 0.16 * distance : Math.max(0.48, 0.84 - 0.16 * (distance - 1));
+          const opacity = Math.max(0, 1 - distance * 0.19);
+          const rotation = direction * (distance <= 1 ? -9 * distance : -9 - 4 * Math.min(distance - 1, 1));
+          const visible = distance < 3;
 
-          card.setAttribute('aria-hidden', offset === 0 ? 'false' : 'true');
-          card.inert = offset !== 0;
+          card.style.transition = 'none';
+          card.style.transform = 'translate(-50%, -50%) translateX(' + x + 'px) scale(' + scale + ') rotateY(' + rotation + 'deg)';
+          card.style.opacity = visible ? String(opacity) : '0';
+          card.style.filter = distance < 0.6 ? 'none' : 'saturate(' + Math.max(0.55, 1 - distance * 0.12) + ')';
+          card.style.zIndex = String(Math.max(0, 10 - Math.round(distance * 2)));
+          card.style.pointerEvents = distance < 0.55 ? 'auto' : 'none';
         });
       }
 
-      function go(step) {
-        active = (active + step + count) % count;
+      function move(step) {
+        progress = (progress + step + count) % count;
         render();
       }
 
-      function stop() {
-        if (timer) window.clearInterval(timer);
-        timer = null;
+      function animate(time) {
+        if (!lastFrame) lastFrame = time;
+        const delta = Math.min((time - lastFrame) / 1000, 0.05);
+        lastFrame = time;
+
+        if (!document.hidden) {
+          progress = (progress + speed * delta) % count;
+          render();
+        }
+        requestAnimationFrame(animate);
       }
 
-      function start() {
-        stop();
-        if (document.hidden || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-        timer = window.setInterval(function () {
-          go(1);
-        }, interval);
-      }
+      if (prev) prev.addEventListener('click', function () { move(-1); });
+      if (next) next.addEventListener('click', function () { move(1); });
 
-      if (prev) prev.addEventListener('click', function () { go(-1); start(); });
-      if (next) next.addEventListener('click', function () { go(1); start(); });
-
-      // Keep autoplay running while the pointer is over the carousel.
-      // Pause only while the visitor is actively swiping or the tab is hidden.
       carousel.addEventListener('touchstart', function (event) {
         touchStartX = event.changedTouches[0].clientX;
-        stop();
       }, { passive: true });
 
       carousel.addEventListener('touchend', function (event) {
         const delta = event.changedTouches[0].clientX - touchStartX;
-        if (Math.abs(delta) > 40) go(delta < 0 ? 1 : -1);
-        start();
+        if (Math.abs(delta) > 40) move(delta < 0 ? 1 : -1);
       }, { passive: true });
 
-      document.addEventListener('visibilitychange', function () {
-        if (document.hidden) stop();
-        else start();
-      });
-
       render();
-      start();
+      requestAnimationFrame(animate);
     })();
   </script>
 </body>
